@@ -1,0 +1,23 @@
+name: hook-barrier
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install failing pre-job hook
+        run: |
+          set -e
+          cat >/tmp/hook.sh <<'SH'
+          #!/bin/sh
+          exit 1
+          SH
+          chmod +x /tmp/hook.sh
+          echo "ACTIONS_RUNNER_HOOK_JOB_STARTED=/tmp/hook.sh" >> "$GITHUB_ENV"
+      - name: Always step after hook
+        if: always()
+        run: echo ALWAYS_STEP_RAN
+      - name: Normal step
+        run: echo NORMAL_STEP_RAN
