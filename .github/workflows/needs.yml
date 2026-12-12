@@ -1,0 +1,17 @@
+name: needs-probe
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  first:
+    name: first
+    runs-on: ubuntu-latest
+    steps:
+      - run: sleep 30
+  blocked:
+    name: blocked
+    needs: first
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo blocked
