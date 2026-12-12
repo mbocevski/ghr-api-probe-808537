@@ -1,0 +1,11 @@
+name: callee
+on:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  direct:
+    name: direct
+    runs-on: ubuntu-latest
+    steps:
+      - run: sleep 30

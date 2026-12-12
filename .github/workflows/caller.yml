@@ -1,0 +1,19 @@
+name: caller
+on:
+  workflow_dispatch:
+    inputs:
+      run_callee:
+        description: run callee
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  direct:
+    name: direct
+    runs-on: ubuntu-latest
+    steps:
+      - run: sleep 90
+  callee:
+    if: ${{ inputs.run_callee }}
+    uses: ./.github/workflows/callee.yml
