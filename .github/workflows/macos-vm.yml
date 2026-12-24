@@ -17,6 +17,7 @@ jobs:
         if: inputs.mode == 'hang'
         run: sleep 800
       - name: System
+        shell: bash --noprofile --norc {0}
         run: |
           sw_vers
           id -un
@@ -27,6 +28,8 @@ jobs:
           sysctl -n hw.ncpu hw.memsize
           df -h /System/Volumes/Data | tail -1
           uptime
+          date
+          yes | head -1; echo "pipe status: ${PIPESTATUS[*]} (141 is right)"
       - uses: actions/checkout@v4
       - name: Network limits
         run: |
