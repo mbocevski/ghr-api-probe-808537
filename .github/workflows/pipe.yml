@@ -1,0 +1,10 @@
+name: pipe
+on: workflow_dispatch
+permissions: {}
+jobs:
+  pipe:
+    runs-on: macos-latest
+    steps:
+      - shell: bash --noprofile --norc {0}
+        run: |
+          yes | head -1; echo "pipe status: ${PIPESTATUS[*]}"
