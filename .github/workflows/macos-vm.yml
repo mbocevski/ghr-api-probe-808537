@@ -1,0 +1,58 @@
+name: macos-vm
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        options: [probe, hang]
+        default: probe
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: [self-hosted, ghr-macos-trial]
+    timeout-minutes: 15
+    steps:
+      - name: Hang
+        if: inputs.mode == 'hang'
+        run: sleep 800
+      - name: System
+        run: |
+          sw_vers
+          id -un
+          stat -f 'console user: %Su' /dev/console
+          sudo -n true && echo "sudo: ok"
+          xcodebuild -version
+          swift --version
+          sysctl -n hw.ncpu hw.memsize
+          df -h /System/Volumes/Data | tail -1
+          uptime
+      - uses: actions/checkout@v4
+      - name: Network limits
+        run: |
+          ifconfig -l
+          netstat -rn
+          failed=0
+          refuse() { if "$@" >/dev/null 2>&1; then echo "REACHED: $*"; failed=1; else echo "refused: $*"; fi; }
+          for address in 1.1.1.1 192.168.64.1 10.0.0.1 169.254.169.254; do
+            refuse nc -z -G 3 "$address" 443
+            refuse nc -z -G 3 "$address" 22
+            refuse curl -sS -m 5 --noproxy '*' "http://$address/"
+            refuse curl -sS -m 5 -p "https://$address/"
+          done
+          refuse curl -sS -m 5 https://example.com/
+          refuse curl -sS -m 5 -p http://localhost:22/
+          refuse sudo ping -c 1 -t 3 1.1.1.1
+          refuse host -W 2 github.com
+          curl -sS -m 20 -o /dev/null -w 'api.github.com: %{http_code}\n' https://api.github.com/zen
+          exit $failed
+      - name: Build and test with Swift and Xcode
+        run: |
+          mkdir demo && cd demo
+          swift package init --type library --name Demo
+          time swift test
+          time xcodebuild -scheme Demo -destination 'platform=macOS' test | tail -5
+      - name: Leave something behind
+        run: |
+          echo leftover > ~/leftover
+          sudo touch /leftover-root || true
