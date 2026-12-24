@@ -29,6 +29,9 @@ jobs:
           df -h /System/Volumes/Data | tail -1
           uptime
           date
+          pmset -g assertions | grep -E 'PreventUserIdle(Display|System)Sleep '
+          defaults -currentHost read com.apple.screensaver idleTime
+          ulimit -n
           yes | head -1; echo "pipe status: ${PIPESTATUS[*]} (141 is right)"
       - uses: actions/checkout@v4
       - name: Network limits
@@ -48,6 +51,10 @@ jobs:
           refuse sudo ping -c 1 -t 3 1.1.1.1
           refuse host -W 2 github.com
           curl -sS -m 20 -o /dev/null -w 'api.github.com: %{http_code}\n' https://api.github.com/zen
+          # Many tunnels at once: the job must still be able to report its end.
+          python3 -c 'import socket, time; held = [socket.create_connection(("127.0.0.1", 3128)) for _ in range(400)]; [s.sendall(b"CONNECT github.com:443 HTTP/1.1\r\n\r\n") for s in held]; time.sleep(5); print("held", len(held))' || true
+          curl -sS -m 20 -o /dev/null -w 'api.github.com: %{http_code}\n' https://api.github.com/zen
+          curl -sS -m 20 -o /dev/null -w 'after the flood: %{http_code}\n' https://api.github.com/zen
           exit $failed
       - name: Build and test with Swift and Xcode
         run: |
