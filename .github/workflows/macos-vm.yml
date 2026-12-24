@@ -10,7 +10,7 @@ permissions:
   contents: read
 jobs:
   probe:
-    runs-on: [self-hosted, ghr-macos-trial]
+    runs-on: [self-hosted, "ghr-${{ github.run_id }}"]
     timeout-minutes: 15
     steps:
       - name: Hang
