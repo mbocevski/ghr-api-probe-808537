@@ -1,0 +1,45 @@
+name: macos-controller
+on:
+  workflow_dispatch:
+    inputs:
+      seconds:
+        default: "20"
+permissions:
+  contents: read
+jobs:
+  first:
+    runs-on: [self-hosted, macos, arm64, probe, probe-macos-medium, "ghr-${{ github.run_id }}-${{ github.run_attempt }}-first"]
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and test
+        run: |
+          sw_vers
+          mkdir demo && cd demo
+          swift package init --type library --name Demo
+          swift test
+          sleep ${{ inputs.seconds }}
+  second:
+    runs-on: [self-hosted, macos, arm64, probe, probe-macos-medium, "ghr-${{ github.run_id }}-${{ github.run_attempt }}-second"]
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and test
+        run: |
+          sw_vers
+          mkdir demo && cd demo
+          swift package init --type library --name Demo
+          swift test
+          sleep ${{ inputs.seconds }}
+  refused:
+    runs-on: [self-hosted, macos, arm64, probe, probe-macos-medium, "ghr-${{ github.run_id }}-${{ github.run_attempt }}-refused"]
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and test
+        run: |
+          sw_vers
+          mkdir demo && cd demo
+          swift package init --type library --name Demo
+          swift test
+          sleep ${{ inputs.seconds }}
