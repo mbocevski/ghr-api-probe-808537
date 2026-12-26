@@ -1,0 +1,73 @@
+name: macos-cache
+on:
+  push:
+    branches: [main]
+    paths: [".github/workflows/macos-cache.yml"]
+  workflow_dispatch:
+    inputs:
+      salt:
+        description: commit whose objects must be in the cache; empty for new objects
+        default: ""
+      wait:
+        description: seconds between start and first build
+        default: "0"
+permissions:
+  contents: read
+jobs:
+  cache:
+    runs-on: [self-hosted, macos, arm64, probe, probe-macos-medium, "ghr-${{ github.run_id }}-${{ github.run_attempt }}-cache"]
+    timeout-minutes: 15
+    env:
+      SALT: ${{ inputs.salt || format('{0}-{1}', github.sha, github.run_id) }}
+      SEEDED: ${{ inputs.salt }}
+      WAIT: ${{ inputs.wait || '0' }}
+    steps:
+      - name: Settings
+        run: |
+          rustc --version; cargo --version; sccache --version
+          env | grep -E '^(RUSTC_WRAPPER|SCCACHE_|CARGO_HOME|RUSTUP_HOME)' | sort
+          ls -l /var/run/ghr-cache.env
+      - name: Sources
+        run: |
+          case "$SALT" in *[!0-9a-f-]*) exit 1;; esac
+          mkdir -p "$HOME/demo" && cd "$HOME/demo"
+          printf '[workspace]\nresolver = "2"\nmembers = ["one", "two", "three", "big"]\n' > Cargo.toml
+          for c in one two three big; do
+            mkdir -p $c/src
+            printf '[package]\nname = "%s"\nversion = "0.1.0"\nedition = "2021"\n' $c > $c/Cargo.toml
+            printf 'pub const SALT: &str = "%s-%s";\npub fn f(n: u64) -> u64 { (0..n).map(|x| x ^ SALT.len() as u64).sum() }\n' $c "$SALT" > $c/src/lib.rs
+          done
+          head -c 12582912 /dev/zero | openssl enc -aes-128-ctr -nosalt -K "$(printf %s "$SALT" | shasum -a 256 | cut -c1-32)" -iv 00000000000000000000000000000000 > big/src/data.bin
+          printf 'pub static DATA: [u8; 12582912] = *include_bytes!("data.bin");\n' >> big/src/lib.rs
+          shasum -a 256 big/src/data.bin
+          printf '#include <stdio.h>\n/* %s */\nconst char *salt = "%s";\nint f(void) { return printf("%%s", salt); }\n' "$SALT" "$SALT" > x.c
+      - name: Wait
+        run: sleep "$WAIT"
+      - name: First build
+        run: |
+          cd "$HOME/demo"
+          sccache --zero-stats >/dev/null || true
+          time cargo build --release
+          sccache cc -c x.c -o x.o || cc -c x.c -o x.o
+          shasum -a 256 target/release/libbig.rlib
+          sccache --show-stats --stats-format json | jq -c '{first: .stats | {hits: .cache_hits.counts, misses: .cache_misses.counts, writes: .cache_writes, write_errors: .cache_write_errors, read_errors: .cache_errors, timeouts: .cache_timeouts}}'
+      - name: Second build without local state
+        run: |
+          cd "$HOME/demo"
+          sccache --stop-server >/dev/null || true
+          rm -rf target x.o "$HOME/Library/Caches/ghr-sccache" "$HOME/Library/Caches/Mozilla.sccache"
+          time cargo build --release
+          sccache cc -c x.c -o x.o || cc -c x.c -o x.o
+          shasum -a 256 target/release/libbig.rlib
+          sccache --show-stats --stats-format json | jq -c '{second: .stats | {hits: .cache_hits.counts, misses: .cache_misses.counts, writes: .cache_writes, write_errors: .cache_write_errors, read_errors: .cache_errors, timeouts: .cache_timeouts}}'
+      - name: Direct requests
+        run: |
+          key=$(printf 'direct-%s' "$SALT" | shasum -a 256 | cut -c1-64)
+          p="shared/${key:0:1}/${key:1:1}/${key:2:1}/$key"
+          for b in "$SCCACHE_BUCKET" another-cache; do
+            for m in PUT GET; do
+              printf '%s %s ' "$m" "$([ "$b" = "$SCCACHE_BUCKET" ] && echo own || echo other)"
+              if [ $m = PUT ]; then set -- --data-binary probe; else set --; fi
+              curl -sS -o /dev/null -w '%{http_code}\n' -X $m "$@" "http://127.0.0.1:3129/$b/$p" || true
+            done
+          done
