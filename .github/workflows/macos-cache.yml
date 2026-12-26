@@ -22,6 +22,7 @@ jobs:
       SEEDED: ${{ inputs.salt }}
       WAIT: ${{ inputs.wait || '0' }}
     steps:
+      - uses: actions/checkout@v4
       - name: Settings
         run: |
           rustc --version; cargo --version; sccache --version
@@ -61,13 +62,4 @@ jobs:
           shasum -a 256 target/release/libbig.rlib
           sccache --show-stats --stats-format json | jq -c '{second: .stats | {hits: .cache_hits.counts, misses: .cache_misses.counts, writes: .cache_writes, write_errors: .cache_write_errors, read_errors: .cache_errors, timeouts: .cache_timeouts}}'
       - name: Direct requests
-        run: |
-          key=$(printf 'direct-%s' "$SALT" | shasum -a 256 | cut -c1-64)
-          p="shared/${key:0:1}/${key:1:1}/${key:2:1}/$key"
-          for b in "$SCCACHE_BUCKET" another-cache; do
-            for m in PUT GET; do
-              printf '%s %s ' "$m" "$([ "$b" = "$SCCACHE_BUCKET" ] && echo own || echo other)"
-              if [ $m = PUT ]; then set -- --data-binary probe; else set --; fi
-              curl -sS -o /dev/null -w '%{http_code}\n' -X $m "$@" "http://127.0.0.1:3129/$b/$p" || true
-            done
-          done
+        run: python3 direct.py
